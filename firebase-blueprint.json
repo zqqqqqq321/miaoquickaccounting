@@ -1,0 +1,321 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile storing account details.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the workspace.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the user (PII, owner-only).",
+          "maxLength": 200
+        },
+        "shortcutToken": {
+          "type": "string",
+          "description": "Internal profile identifier token.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultLedgerId": {
+          "type": "string",
+          "description": "Optional preferred default ledger ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "shortcutToken", "createdAt", "updatedAt"]
+    },
+    "Ledger": {
+      "title": "Ledger",
+      "description": "An independent accounting book (e.g., Daily, Travel, Family) sharing the user's unified expense and income categories.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the ledger owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Ledger display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "description": "Short ledger description.",
+          "maxLength": 120
+        },
+        "currency": {
+          "type": "string",
+          "description": "Currency code for this ledger ('DUAL' means CNY + USD dual-currency).",
+          "enum": ["DUAL", "CNY", "USD", "HKD", "JPY", "EUR"]
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color accent for this ledger.",
+          "maxLength": 24
+        },
+        "monthlyBudget": {
+          "type": "number",
+          "description": "Optional monthly expense budget target (0 means unset)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "name", "description", "currency", "color", "monthlyBudget", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A user-defined subcategory under either Expense or Income shared uniformly across all ledgers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the category owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ledgerId": {
+          "type": "string",
+          "description": "Set to 'global' for shared categories across all ledgers.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Top-level category group.",
+          "enum": ["expense", "income"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Subcategory name (e.g., 餐饮美食, 交通出行, 薪资收入).",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color tag for charts and indicators.",
+          "maxLength": 24
+        },
+        "icon": {
+          "type": "string",
+          "description": "Icon identifier name.",
+          "maxLength": 32
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "ledgerId", "type", "name", "color", "icon", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A single income or expense entry recorded in a specific ledger using a shared subcategory.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the transaction owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ledgerId": {
+          "type": "string",
+          "description": "Parent ledger document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Subcategory document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryName": {
+          "type": "string",
+          "description": "Denormalized subcategory name for fast reporting and historical preservation.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "type": {
+          "type": "string",
+          "description": "Transaction direction.",
+          "enum": ["expense", "income"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive monetary amount."
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for this transaction (CNY or USD, etc.).",
+          "enum": ["CNY", "USD", "HKD", "JPY", "EUR"]
+        },
+        "occurredAt": {
+          "type": "string",
+          "description": "Transaction calendar date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note or merchant description.",
+          "maxLength": 140
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin of the entry.",
+          "enum": ["manual", "gemini", "shortcut"]
+        },
+        "accountId": {
+          "type": "string",
+          "description": "Optional linked account document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountName": {
+          "type": "string",
+          "description": "Optional denormalized account display name.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "ledgerId", "categoryId", "categoryName", "type", "amount", "occurredAt", "note", "source", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "A user financial account (e.g., Cash, Bank Card, WeChat, Alipay, Credit Card, Investment).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Account display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "type": {
+          "type": "string",
+          "description": "Account category type.",
+          "enum": ["cash", "bank", "ewallet", "credit", "investment", "other"]
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO currency code for this account.",
+          "enum": ["CNY", "USD", "HKD", "JPY", "EUR"]
+        },
+        "initialBalance": {
+          "type": "number",
+          "description": "Starting balance (can be negative for debt/credit cards)."
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color accent for this account.",
+          "maxLength": 24
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note or card hint.",
+          "maxLength": 120
+        },
+        "includeInTotal": {
+          "type": "boolean",
+          "description": "Whether this account is included in net asset totals."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "name", "type", "currency", "initialBalance", "color", "note", "includeInTotal", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile."
+    },
+    "/ledgers/{ledgerId}": {
+      "schema": { "$ref": "#/entities/Ledger" },
+      "description": "User-owned accounting ledgers."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Unified expense and income subcategories shared across all user ledgers."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Income and expense ledger entries."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "User financial accounts for asset management."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "简账 LedgerFlow",
+  "description": "多账本智能记账与收支趋势分析平台 — 支持自定义收支细分名目、Firebase 云端同步、Gemini 一句话记账与 iOS 快捷指令联动。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

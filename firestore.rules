@@ -1,0 +1,295 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidColor(color) {
+      return color is string && color.size() >= 3 && color.size() <= 24;
+    }
+
+    function isValidDateStr(dateStr) {
+      return dateStr is string && dateStr.size() == 10 && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'shortcutToken', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'shortcutToken', 'defaultLedgerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.shortcutToken is string && data.shortcutToken.size() >= 8 && data.shortcutToken.size() <= 64 && data.shortcutToken.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('defaultLedgerId' in data) || isValidId(data.defaultLedgerId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedger(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'description', 'currency', 'color', 'monthlyBudget', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'description', 'currency', 'color', 'monthlyBudget', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.description is string && data.description.size() <= 120
+        && data.currency in ['DUAL', 'CNY', 'USD', 'HKD', 'JPY', 'EUR']
+        && isValidColor(data.color)
+        && (data.monthlyBudget is int || data.monthlyBudget is float)
+        && data.monthlyBudget >= 0 && data.monthlyBudget <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['ownerId', 'ledgerId', 'type', 'name', 'color', 'icon', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ledgerId', 'type', 'name', 'color', 'icon', 'sortOrder', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ledgerId)
+        && data.type in ['expense', 'income']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+        && isValidColor(data.color)
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 32
+        && (data.sortOrder is int || data.sortOrder is float)
+        && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['ownerId', 'ledgerId', 'categoryId', 'categoryName', 'type', 'amount', 'occurredAt', 'note', 'source', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ledgerId', 'categoryId', 'categoryName', 'type', 'amount', 'currency', 'occurredAt', 'note', 'source', 'accountId', 'accountName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ledgerId)
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 32
+        && data.type in ['expense', 'income']
+        && (data.amount is int || data.amount is float)
+        && data.amount > 0 && data.amount <= 100000000
+        && (!('currency' in data) || data.currency in ['CNY', 'USD', 'HKD', 'JPY', 'EUR'])
+        && (!('accountId' in data) || isValidId(data.accountId))
+        && (!('accountName' in data) || (data.accountName is string && data.accountName.size() <= 40))
+        && isValidDateStr(data.occurredAt)
+        && data.note is string && data.note.size() <= 140
+        && data.source in ['manual', 'gemini', 'shortcut']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccount(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'type', 'currency', 'initialBalance', 'color', 'note', 'includeInTotal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'type', 'currency', 'initialBalance', 'color', 'note', 'includeInTotal', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.type in ['cash', 'bank', 'ewallet', 'credit', 'investment', 'other']
+        && data.currency in ['CNY', 'USD', 'HKD', 'JPY', 'EUR']
+        && (data.initialBalance is int || data.initialBalance is float)
+        && data.initialBalance >= -100000000 && data.initialBalance <= 100000000
+        && isValidColor(data.color)
+        && data.note is string && data.note.size() <= 120
+        && data.includeInTotal is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Users Collection (Strict PII Isolation)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'defaultLedgerId', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['shortcutToken', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'defaultLedgerId', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Ledgers Collection
+    // ---------------------------------------------------------
+    match /ledgers/{ledgerId} {
+      allow get: if isSignedIn() && isValidId(ledgerId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(ledgerId)
+        && isValidLedger(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(ledgerId)
+        && existing().ownerId == request.auth.uid
+        && isValidLedger(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'currency', 'color', 'monthlyBudget', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(ledgerId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------
+    // Categories Collection (Shared Expense & Income Subcategories Across All Ledgers)
+    // ---------------------------------------------------------
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(categoryId)
+        && existing().ownerId == request.auth.uid
+        && isValidCategory(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ledgerId == existing().ledgerId
+        && incoming().type == existing().type
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'icon', 'sortOrder', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(categoryId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------
+    // Transactions Collection
+    // ---------------------------------------------------------
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/ledgers/$(incoming().ledgerId))
+        && get(/databases/$(database)/documents/ledgers/$(incoming().ledgerId)).data.ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.type == incoming().type
+        && (
+          !('accountId' in incoming()) ||
+          (exists(/databases/$(database)/documents/accounts/$(incoming().accountId))
+            && get(/databases/$(database)/documents/accounts/$(incoming().accountId)).data.ownerId == request.auth.uid)
+        );
+
+      allow update: if isVerified()
+        && isValidId(transactionId)
+        && existing().ownerId == request.auth.uid
+        && isValidTransaction(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/ledgers/$(incoming().ledgerId))
+        && get(/databases/$(database)/documents/ledgers/$(incoming().ledgerId)).data.ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.type == incoming().type
+        && (
+          !('accountId' in incoming()) ||
+          (exists(/databases/$(database)/documents/accounts/$(incoming().accountId))
+            && get(/databases/$(database)/documents/accounts/$(incoming().accountId)).data.ownerId == request.auth.uid)
+        )
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['ledgerId', 'categoryId', 'categoryName', 'type', 'amount', 'currency', 'occurredAt', 'note', 'accountId', 'accountName', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(transactionId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------
+    // Accounts Collection (Asset Management)
+    // ---------------------------------------------------------
+    match /accounts/{accountId} {
+      allow get: if isSignedIn() && isValidId(accountId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(accountId)
+        && isValidAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(accountId)
+        && existing().ownerId == request.auth.uid
+        && isValidAccount(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'currency', 'initialBalance', 'color', 'note', 'includeInTotal', 'updatedAt']);
+
+      allow delete: if isVerified()
+        && isValidId(accountId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
