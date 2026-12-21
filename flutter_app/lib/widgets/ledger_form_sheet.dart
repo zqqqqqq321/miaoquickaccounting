@@ -166,7 +166,8 @@ class _LedgerFormSheetState extends State<LedgerFormSheet> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: _currency,
+                    initialValue: _currency,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: '默认币种',
                       border: OutlineInputBorder(),
@@ -174,7 +175,11 @@ class _LedgerFormSheetState extends State<LedgerFormSheet> {
                     items: supportedLedgerCurrencies
                         .map((c) => DropdownMenuItem(
                               value: c,
-                              child: Text(currencyLabels[c] ?? c),
+                              child: Text(
+                                currencyLabels[c] ?? c,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) => setState(() => _currency = v ?? 'DUAL'),

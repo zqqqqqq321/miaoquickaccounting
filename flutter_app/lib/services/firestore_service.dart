@@ -276,21 +276,53 @@ class FirestoreService {
     required CategoryType type,
     required String name,
     required int sortOrder,
+    String? icon,
+    String? color,
   }) async {
     final catId = _generateId('cat');
     final isExpense = type == CategoryType.expense;
+    final safeIcon = _clamp(
+      (icon != null && icon.trim().isNotEmpty)
+          ? icon
+          : (isExpense ? 'star' : 'wallet'),
+      32,
+    );
+    final safeColor = _clamp(
+      (color != null && color.trim().isNotEmpty)
+          ? color
+          : (isExpense ? '#F26C57' : '#2BB69B'),
+      24,
+    );
     await _db.collection('categories').doc(catId).set({
       'ownerId': uid,
       'ledgerId': 'global',
       'type': isExpense ? 'expense' : 'income',
       'name': _clamp(name, 32),
-      'color': isExpense ? '#F26C57' : '#2BB69B',
-      'icon': isExpense ? 'receipt' : 'wallet',
+      'color': safeColor,
+      'icon': safeIcon,
       'sortOrder': sortOrder.clamp(0, 10000),
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
     return catId;
+  }
+
+  Future<void> updateCategory({
+    required String categoryId,
+    required String name,
+    required String icon,
+    required String color,
+  }) async {
+    final safeName = _clamp(name, 32);
+    if (safeName.isEmpty) return;
+    final safeIcon = _clamp(icon.trim().isEmpty ? 'star' : icon, 32);
+    final safeColor = _clamp(color.trim().isEmpty ? '#F26C57' : color, 24);
+    await _db.collection('categories').doc(categoryId).update({
+      'name': safeName,
+      'icon': safeIcon,
+      'color': safeColor,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> updateCategoryName(String categoryId, String name) async {
@@ -345,6 +377,52 @@ class FirestoreService {
       payload['accountName'] = _clamp(accountName ?? '', 40);
     }
     await _db.collection('transactions').doc(txId).set(payload);
+  }
+
+  /// Idempotently creates a transaction with a caller-provided deterministic [txId].
+  /// Returns `true` if newly created, or `false` if a document with [txId] already exists.
+  Future<bool> createTransactionWithId({
+    required String txId,
+    required String uid,
+    required String ledgerId,
+    required String categoryId,
+    required String categoryName,
+    required CategoryType type,
+    required double amount,
+    required String occurredAt,
+    required String note,
+    String currency = 'CNY',
+    String source = 'manual',
+  }) async {
+    final ref = _db.collection('transactions').doc(txId);
+    final existing = await ref.get();
+    if (existing.exists) return false;
+
+    final clampedAmount = double.parse(
+      amount.clamp(0.01, 100000000).toStringAsFixed(2),
+    );
+    final safeCurrency =
+        supportedCurrencies.contains(currency) ? currency : 'CNY';
+    final safeSource =
+        (source == 'manual' || source == 'gemini' || source == 'shortcut')
+            ? source
+            : 'manual';
+
+    await ref.set({
+      'ownerId': uid,
+      'ledgerId': ledgerId,
+      'categoryId': categoryId,
+      'categoryName': _clamp(categoryName, 32),
+      'type': type == CategoryType.income ? 'income' : 'expense',
+      'amount': clampedAmount,
+      'currency': safeCurrency,
+      'occurredAt': occurredAt,
+      'note': _clamp(note, 140),
+      'source': safeSource,
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    return true;
   }
 
   Future<void> updateTransaction({
